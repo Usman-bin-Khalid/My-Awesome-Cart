@@ -1,0 +1,593 @@
+{% extends "shop/basic.html" %}
+ {% block title %} Home - My Awesome Cart
+  {%endblock %} 
+  {% block css %} 
+  .card img { width: 100%; height: 200px; object-fit:
+cover; } .col-md-3 { margin-bottom: 20px; } .carousel-indicators li {
+background-color: blue; } .carousel-indicators { bottom: 0; }
+.carousel-indicators .active { background-color: blue; }
+.carousel-control-prev-icon, .carousel-control-next-icon { background-color:
+blue; background-size: 20px 20px; width: 25px; height: 25px; }
+.carousel-control-prev { left: -50px; } .carousel-control-next { right: -50px; }
+.carousel-control-prev, .carousel-control-next { width: 5%; top: 50%; transform:
+translateY(-50%); } .desc { display: -webkit-box; -webkit-line-clamp: 2; /* show
+only 2 lines */ -webkit-box-orient: vertical; overflow: hidden; text-overflow:
+ellipsis; }
+ {% endblock %} 
+ 
+ {% block body %}
+<div class="container my-4">
+  {% for products, range, nSlides, category in allProds %}
+  <h2 class="mb-3">Flash Sale On {{ category }} - Recommended Items</h2>
+  <div class="row">
+    <div
+      id="demo{{ forloop.counter }}"
+      class="carousel slide my-3"
+      data-bs-ride="carousel"
+    >
+      <!-- Indicators -->
+      <ul class="carousel-indicators">
+        <li
+          data-bs-target="#demo{{ forloop.counter }}"
+          data-bs-slide-to="0"
+          class="active"
+        ></li>
+        {% for i in range %}
+        <li
+          data-bs-target="#demo{{ forloop.counter }}"
+          data-bs-slide-to="{{ i }}"
+        ></li>
+        {% endfor %}
+      </ul>
+
+      <!-- Slideshow starts -->
+      <div class="container carousel-inner no-padding">
+        <div class="carousel-item active">
+          <div class="row justify-content-center">
+            {% for p in products %}
+            <div class="col-md-3">
+              <div class="card">
+                <img
+                  src="/media/{{ p.image }}"
+                  class="card-img-top"
+                  alt="{{ p.product_name }}"
+                />
+                <div class="card-body">
+                  <h5 class="card-title">{{ p.product_name }}</h5>
+                  <p class="card-text desc">{{ p.desc }}</p>
+                  <p><b>Rs {{ p.price }}</b></p>
+                  <div class="row">
+                    <div class="col-6">
+                      <!-- Keep name on the persistent wrapper so it survives innerHTML changes -->
+                      <span
+                        id="divpr{{p.id}}"
+                        class="divpr"
+                        data-name="{{ p.product_name }}"
+                        data-price="{{ p.price }}"
+                      >
+                        <button
+                          id="pr{{ p.id }}"
+                          class="btn btn-primary btn-sm w-100 cart"
+                        >
+                          Add to Cart
+                        </button>
+                      </span>
+                    </div>
+                    <div class="col-6">
+                      <a href="/shop/prodView/{{ p.id }}">
+                        <!-- remove 'cart' class so it doesn't add to cart -->
+                        <button
+                          id="qv{{ p.id }}"
+                          class="btn btn-success btn-sm w-100"
+                        >
+                          Quick View
+                        </button>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {% if forloop.counter|divisibleby:4 and not forloop.last %}
+          </div>
+        </div>
+        <div class="carousel-item">
+          <div class="row justify-content-center">{% endif %} {% endfor %}</div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <a
+        class="carousel-control-prev"
+        href="#demo{{ forloop.counter }}"
+        data-bs-slide="prev"
+      >
+        <span class="carousel-control-prev-icon"></span>
+      </a>
+      <a
+        class="carousel-control-next"
+        href="#demo{{ forloop.counter }}"
+        data-bs-slide="next"
+      >
+        <span class="carousel-control-next-icon"></span>
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %} 
+
+{% block js %}
+<script>
+  console.log("Working");
+
+  let cart = {};
+
+  (function initCart() {
+    const saved = localStorage.getItem("cart");
+    if (saved && saved !== "undefined") {
+      try {
+        cart = JSON.parse(saved) || {};
+      } catch (e) {
+        console.error("Corrupt cart data, resetting...", e);
+        cart = {};
+        localStorage.setItem("cart", JSON.stringify(cart));
+      }
+    }
+  })();
+
+ function setCartBadgeTotal() {
+  let totalCount = 0;
+  for (const key in cart) {
+    const item = cart[key];
+    // item is an object { qty, name, price }
+    totalCount += Number(item.qty) || 0;
+  }
+  document.getElementById("cart").innerText = totalCount;
+}
+
+
+  function setPopoverContent(html) {
+    $("#popcart").attr("data-bs-content", html);
+    const trigger = document.getElementById("popcart");
+    if (trigger) {
+      const instance = bootstrap.Popover.getInstance(trigger);
+      if (instance) {
+        instance.setContent({ ".popover-body": html });
+      }
+    }
+  }
+
+  // ✅ Clear Cart
+  function clearCart() {
+    for (const item in cart) {
+      const wrapper = document.getElementById("div" + item);
+      if (wrapper) {
+        wrapper.innerHTML =
+          "<button id='" +
+          item +
+          "' class='btn btn-primary btn-sm w-100 cart'>Add to Cart</button>";
+      }
+    }
+    localStorage.clear();
+    cart = {};
+    updateCart(cart);
+  }
+
+function updateCart(cartObj) {
+  let popStr = "<h6>Your Cart</h6>";
+  const keys = Object.keys(cartObj);
+
+  if (keys.length === 0) {
+    popStr = "<p>Your cart is empty.</p>";
+  } else {
+    popStr += "<table class='table table-sm mb-0'>";
+    popStr +=
+      "<thead><tr><th style='width:48px'>#</th><th>Item</th><th style='width:64px' class='text-end'>Qty</th></tr></thead><tbody>";
+
+    let i = 1;
+    for (const itemKey of keys) {
+      const item = cartObj[itemKey];
+      if (!item || item.qty < 1) continue;
+
+      // update buttons in product card
+      const wrapper = document.getElementById("div" + itemKey);
+      if (wrapper) {
+        wrapper.innerHTML =
+          "<button id='minus" +
+          itemKey +
+          "' class='btn btn-primary btn-sm minus'>-</button> " +
+          "<span id='val" +
+          itemKey +
+          "'>" +
+          item.qty +
+          "</span> " +
+          "<button id='plus" +
+          itemKey +
+          "' class='btn btn-primary btn-sm plus'>+</button>";
+      }
+
+      popStr +=
+        "<tr>" +
+        "<td>" +
+        i++ +
+        "</td>" +
+        "<td>" +
+        item.name +
+        "</td>" +
+        "<td class='text-end'>" +
+        item.qty +
+        "</td>" +
+        "</tr>";
+    }
+    popStr += "</tbody></table>";
+
+    // ✅ Add buttons at the bottom of the popover
+    popStr += `
+      <div class="mt-2 d-flex gap-2 justify-content-center">
+        <a href="{% url 'checkout' %}" class="btn btn-success btn-sm">Quick View</a>
+        <button onclick="clearCart()" class="btn btn-danger btn-sm">Clear Cart</button>
+      </div>
+    `;
+  }
+
+  setPopoverContent(popStr);
+  setCartBadgeTotal();
+  localStorage.setItem("cart", JSON.stringify(cartObj));
+}
+
+
+$(document).on("click", ".cart", function () {
+  const idStr = this.id.toString();   // e.g. "pr5"
+  const wrapper = document.getElementById("div" + idStr);
+
+  let name = "Unknown Item";
+  let price = 0;
+
+  if (wrapper) {
+    name = wrapper.dataset.name || "Unknown Item";
+    price = Number(wrapper.dataset.price) || 0;
+  }
+
+  if (!cart[idStr]) {
+    cart[idStr] = { qty: 0, name: name, price: price };
+  }
+
+  cart[idStr].qty += 1;
+
+  updateCart(cart);
+});
+
+
+
+ $(".divpr").on("click", "button.minus", function () {
+  const a = this.id.replace("minuspr", "");
+  const key = "pr" + a;
+  if (cart[key] && cart[key].qty > 1) {
+    cart[key].qty -= 1;
+    document.getElementById("val" + key).innerHTML = cart[key].qty;
+    updateCart(cart);
+  }
+});
+
+$(".divpr").on("click", "button.plus", function () {
+  const a = this.id.replace("pluspr", "");
+  const key = "pr" + a;
+  if (!cart[key]) return;
+  cart[key].qty += 1;
+  document.getElementById("val" + key).innerHTML = cart[key].qty;
+  updateCart(cart);
+});
+
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const popoverTrigger = document.getElementById("popcart");
+    if (popoverTrigger) {
+      new bootstrap.Popover(popoverTrigger, {
+        placement: "bottom",
+        html: true,
+        sanitize: false,
+      });
+    }
+  });
+
+  setCartBadgeTotal();
+  updateCart(cart);
+</script>
+{% endblock %} 
+
+{% comment %} <!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bootstrap demo</title>
+    <style>
+      .col-md-3 {
+        display: inline-block;
+        margin-left: -4px;
+      }
+
+      .col-md-3 img {
+        width: 100%;
+        height: auto;
+      }
+
+      body .carousel-indicator li {
+        background-color: blue;
+      }
+      body .carousel-indicators {
+        bottom: 0;
+      }
+      .carousel-indicators .active {
+        background-color: blue;
+      }
+
+      body .carousel-control-prev-icon,
+      body .carousel-control-next-icon {
+        background-color: blue;
+      }
+
+      body .no-padding {
+        padding-left: 0;
+        padding-right: 0;
+      }
+    </style>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+      integrity="sha384-LN+7fdVzj6u52u30Kp6M/trliBMCMKTyK833zpbD+pXdCLuTusPj697FH4R/5mcr"
+      crossorigin="anonymous"
+    />
+  </head>
+
+  <body>
+    {% load static %}
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand" href="#">My Awesome Cart</a>
+        <button
+          class="navbar-toggler"
+          type="button"
+          data-bs-toggle="collapse"
+          data-bs-target="#navbarSupportedContent"
+          aria-controls="navbarSupportedContent"
+          aria-expanded="false"
+          aria-label="Toggle navigation"
+        >
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarSupportedContent">
+          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+            <li class="nav-item">
+              <a class="nav-link active" aria-current="page" href="#">Home</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="#">Link</a>
+            </li>
+            <li class="nav-item dropdown">
+              <a
+                class="nav-link dropdown-toggle"
+                href="#"
+                role="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+              >
+                Dropdown
+              </a>
+              <ul class="dropdown-menu">
+                <li><a class="dropdown-item" href="#">Action</a></li>
+                <li><a class="dropdown-item" href="#">Another action</a></li>
+                <li>
+                  <hr class="dropdown-divider" />
+                </li>
+                <li>
+                  <a class="dropdown-item" href="#">Something else here</a>
+                </li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link disabled" aria-disabled="true">Disabled</a>
+            </li>
+          </ul>
+          <form class="d-flex" role="search">
+            <input
+              class="form-control me-2"
+              type="search"
+              placeholder="Search"
+              aria-label="Search"
+            />
+            <button class="btn btn-outline-success" type="submit">
+              Search
+            </button>
+          </form>
+        </div>
+      </div>
+    </nav>
+    <div class="container">
+      <!-- Bootstrap mai yhan pr bs nhi hy bs add krna hy -->
+      <div id="demo" class="carousel slide my-3" data-bs-ride="carousel">
+        <ul class="carousel-indicators">
+          <!-- BootStrap mai yhan pr -bs- nhi hy is mai bs add krna hy  -->
+          <li data-bs-target="#demo" data-bs-slide-to="0" class="active"></li>
+
+          <li data-bs-target="#demo" data-bs-slide-to="1"></li>
+          <li data-bs-target="#demo" data-bs-slide-to="2"></li>
+        </ul>
+
+        <!-- Slideshow starts here -->
+        <div class="container carousel-inner no-padding">
+          <!-- col-xs-3 means column 3 nzr ayn gy s axis mai -->
+          <!-- Why this works
+
+.row justify-content-center → centers the whole group of cards.
+
+.col-md-3 → keeps each card’s width equal.
+
+The sum of 3 × col-md-3 = col-md-9 → leaves equal left/right space.
+
+No inline-block, no flex-wrap, no manual margins needed. -->
+          <div class="carousel-item active">
+            <div class="row justify-content-center">
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- WIthout active -->
+          <div class="carousel-item">
+            <div class="row justify-content-center">
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Without active -->
+          <div class="carousel-item">
+            <div class="row justify-content-center">
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card">
+                  <img
+                    src="{% static 'shop/coding_images.jpg' %}"
+                    class="card-img-top"
+                    alt="..."
+                  />
+                  <div class="card-body">
+                    <h5 class="card-title">Card title</h5>
+                    <p class="card-text">Some quick example text...</p>
+                    <a href="#" class="btn btn-primary">Go somewhere</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Without active -->
+        </div>
+      </div>
+
+      <!-- left and right control for the slide -->
+      <!-- Bootstrap mai yhan pr bs nhi hy bs add krna hy dono mai -->
+      <a class="carousel-control-prev" href="#demo" data-bs-slide="prev">
+        <span class="carousel-control-prev-icon"></span>
+      </a>
+      <a class="carousel-control-next" href="#demo" data-bs-slide="next">
+        <span class="carousel-control-next-icon"></span>
+      </a>
+    </div>
+    <script
+      src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"
+      integrity="sha384-ndDqU0Gzau9qJ1lfW4pNLlhNTkCfHzAVBReH9diLvGRem5+R9g2FzA8ZGN954O5Q"
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>
+
+{% endcomment %}
